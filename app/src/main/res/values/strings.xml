@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Auto Lyrics</string>
+    <string name="aa_map_pane">Use map pane (experimental)</string>
+    <string name="aa_map_pane_description">Show lyrics instead of the map and keep your music player’s controls. Reconnect Android Auto after switching. Test while parked.</string>
 </resources>

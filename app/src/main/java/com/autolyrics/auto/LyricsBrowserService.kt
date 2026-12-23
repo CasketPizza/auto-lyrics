@@ -39,6 +39,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
 
     private var aaKaraokeEnabled = true
     private var aaOffsetMs = 0L
+    private var mediaPaneEnabled = true
 
     private var lastKaraokeLineIdx = -1
     private var lastKaraokeWordIdx = -1
@@ -47,6 +48,14 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
     private val prefsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { sp, key ->
             when (key) {
+                CarDisplayMode.MAP_PANE -> {
+                    mediaPaneEnabled = !sp.getBoolean(CarDisplayMode.MAP_PANE, false)
+                    mediaSession.isActive = mediaPaneEnabled
+                    if (mediaPaneEnabled) {
+                        updateMediaSession(mediaTracker.state.value)
+                        forceRefresh()
+                    }
+                }
                 "aa_karaoke_enabled" -> {
                     aaKaraokeEnabled = sp.getBoolean(key, true)
                     forceRefresh()
@@ -81,16 +90,18 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         val prefs = getSharedPreferences("auto_lyrics_prefs", MODE_PRIVATE)
         aaKaraokeEnabled = prefs.getBoolean("aa_karaoke_enabled", true)
         aaOffsetMs = prefs.getLong("aa_offset_ms", 0L)
-        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
+        mediaPaneEnabled = !CarDisplayMode.usesMapPane(this)
 
         mediaSession = MediaSessionCompat(this, "AutoLyrics").apply {
             setCallback(SessionCallback())
-            isActive = true
+            isActive = mediaPaneEnabled
         }
         sessionToken = mediaSession.sessionToken
+        prefs.registerOnSharedPreferenceChangeListener(prefsListener)
 
         scope.launch {
             mediaTracker.state.collectLatest { state ->
+                if (!mediaPaneEnabled) return@collectLatest
                 updateMediaSession(state)
                 throttledNotifyChildren(state)
             }
@@ -99,7 +110,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         scope.launch {
             while (isActive) {
                 delay(200)
-                updateSubtitleKaraoke()
+                if (mediaPaneEnabled) updateSubtitleKaraoke()
             }
         }
 
@@ -107,7 +118,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
             while (isActive) {
                 delay(PLAIN_LOOP_DELAY_MS)
                 val state = mediaTracker.state.value
-                if (state.isPlaying && state.status == LyricsStatus.PLAIN_ONLY && state.lines.isNotEmpty()) {
+                if (mediaPaneEnabled && state.isPlaying && state.status == LyricsStatus.PLAIN_ONLY && state.lines.isNotEmpty()) {
                     throttledNotifyChildren(state)
                 }
             }
@@ -117,7 +128,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
             while (isActive) {
                 delay(SESSION_REFRESH_MS)
                 val state = mediaTracker.state.value
-                if (state.isPlaying && state.track != null) {
+                if (mediaPaneEnabled && state.isPlaying && state.track != null) {
                     mediaSession.isActive = true
                     mediaSession.setPlaybackState(buildPlaybackState(state))
                 }
@@ -129,6 +140,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         getSharedPreferences("auto_lyrics_prefs", MODE_PRIVATE)
             .unregisterOnSharedPreferenceChangeListener(prefsListener)
         scope.cancel()
+        handler.removeCallbacksAndMessages(null)
         mediaSession.isActive = false
         mediaSession.release()
         super.onDestroy()
@@ -138,8 +150,8 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         clientPackageName: String,
         clientUid: Int,
         rootHints: Bundle?
-    ): BrowserRoot {
-        return BrowserRoot(ROOT_ID, null)
+    ): BrowserRoot? {
+        return if (mediaPaneEnabled) BrowserRoot(ROOT_ID, null) else null
     }
 
     override fun onLoadChildren(
@@ -148,6 +160,10 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
     ) {
         val state = mediaTracker.state.value
         val items = mutableListOf<MediaBrowserCompat.MediaItem>()
+        if (!mediaPaneEnabled) {
+            result.sendResult(items)
+            return
+        }
 
         if (parentId == SYNC_MENU_ID) {
             buildSyncMenu(state, items)
@@ -664,6 +680,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
     // --- Transport controls ---
 
     private fun getActiveMediaController(): MediaController? {
+        if (!mediaPaneEnabled) return null
         val sessionManager = getSystemService(MEDIA_SESSION_SERVICE)
             as? android.media.session.MediaSessionManager ?: return null
         return try {
@@ -705,7 +722,7 @@ class LyricsBrowserService : MediaBrowserServiceCompat() {
         }
 
         override fun onPlayFromMediaId(mediaId: String?, extras: Bundle?) {
-            if (mediaId == null) return
+            if (!mediaPaneEnabled || mediaId == null) return
 
             if (mediaId == SYNC_MINUS_ID || mediaId == SYNC_PLUS_ID) {
                 if (mediaId == SYNC_MINUS_ID) aaOffsetMs -= SYNC_STEP_MS

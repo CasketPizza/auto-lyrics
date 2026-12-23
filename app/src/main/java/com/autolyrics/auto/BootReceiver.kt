@@ -10,9 +10,7 @@ class BootReceiver : BroadcastReceiver() {
         if (action == Intent.ACTION_BOOT_COMPLETED ||
             action == Intent.ACTION_MY_PACKAGE_REPLACED
         ) {
-            try {
-                context.startService(Intent(context, LyricsBrowserService::class.java))
-            } catch (_: Exception) { }
+            CarDisplayMode.applySelection(context)
         }
     }
 }

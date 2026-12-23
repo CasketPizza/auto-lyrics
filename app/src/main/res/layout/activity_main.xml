@@ -326,6 +326,22 @@
             android:fontFamily="sans-serif-medium"
             android:layout_marginBottom="8dp" />
 
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/switch_aa_map_pane"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/aa_map_pane"
+            android:textColor="#CCCCDD"
+            android:textSize="13sp" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="8dp"
+            android:text="@string/aa_map_pane_description"
+            android:textColor="#8888AA"
+            android:textSize="12sp" />
+
         <!-- AA Karaoke toggle -->
         <LinearLayout
             android:layout_width="match_parent"

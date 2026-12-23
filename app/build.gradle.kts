@@ -57,6 +57,7 @@ dependencies {
 
     // Android Auto - MediaBrowserService
     implementation("androidx.media:media:1.7.0")
+    implementation("androidx.car.app:app:1.4.0")
 
     // Networking
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

@@ -30,6 +30,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.autolyrics.auto.CarDisplayMode
 import com.autolyrics.media.MediaListenerService
 import com.autolyrics.media.MediaTracker
 import com.autolyrics.model.AlbumColors
@@ -174,6 +175,13 @@ class MainActivity : AppCompatActivity() {
         btnCursive.setOnClickListener { selectFont("cursive") }
 
         updateFontButtonHighlights()
+
+        findViewById<SwitchCompat>(R.id.switch_aa_map_pane).apply {
+            isChecked = CarDisplayMode.usesMapPane(this@MainActivity)
+            setOnCheckedChangeListener { _, mapPane ->
+                CarDisplayMode.select(this@MainActivity, mapPane)
+            }
+        }
 
         switchAaKaraoke = findViewById(R.id.switch_aa_karaoke)
         tvAaDelay = findViewById(R.id.tv_aa_delay)
