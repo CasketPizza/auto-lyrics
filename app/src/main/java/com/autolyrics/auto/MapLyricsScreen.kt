@@ -1,8 +1,9 @@
 package com.autolyrics.auto
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
+import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.text.Layout
@@ -25,6 +26,7 @@ import androidx.car.app.navigation.model.NavigationTemplate
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import com.autolyrics.media.MediaTracker
+import com.autolyrics.model.AlbumColors
 import com.autolyrics.model.LyricsState
 import com.autolyrics.model.LyricsStatus
 import kotlinx.coroutines.Job
@@ -47,6 +49,7 @@ internal class MapLyricsScreen(context: CarContext) :
         val highlight: Highlight? = null,
         val font: String = "sans-serif",
         val fontSize: Int = 16,
+        val theme: MapPaneTheme = MapPaneTheme.DEFAULT,
     )
 
     private val tracker = MediaTracker.getInstance(context)
@@ -55,6 +58,12 @@ internal class MapLyricsScreen(context: CarContext) :
     private val scope = MainScope()
     private val visibleArea = Rect()
     private val stableArea = Rect()
+    private val backdropPaint = Paint(Paint.FILTER_BITMAP_FLAG).apply {
+        alpha = MapPaneTheme.BACKDROP_ALPHA
+    }
+    private var themedArtwork: Bitmap? = null
+    private var themedColors: AlbumColors? = null
+    private var albumTheme = MapPaneTheme.DEFAULT
     private var surface: Surface? = null
     private var drawing: Job? = null
     private var lastFrame: Frame? = null
@@ -122,6 +131,7 @@ internal class MapLyricsScreen(context: CarContext) :
 
     private fun frame(state: LyricsState): Frame {
         val title = state.track?.title ?: "Auto Lyrics"
+        val theme = themeFor(state)
         val status = when (state.status) {
             LyricsStatus.NO_MEDIA -> "Play a song to see lyrics"
             LyricsStatus.LOADING -> "Loading lyrics…"
@@ -129,8 +139,8 @@ internal class MapLyricsScreen(context: CarContext) :
             LyricsStatus.ERROR -> "Error loading lyrics"
             LyricsStatus.FOUND, LyricsStatus.PLAIN_ONLY -> null
         }
-        if (status != null) return Frame(title, status)
-        if (state.lines.isEmpty()) return Frame(title, "♪")
+        if (status != null) return Frame(title, status, theme = theme)
+        if (state.lines.isEmpty()) return Frame(title, "♪", theme = theme)
 
         val position = tracker.getCurrentPositionMs() + prefs.getLong("aa_offset_ms", 0L)
         val synced = state.status == LyricsStatus.FOUND
@@ -161,7 +171,22 @@ internal class MapLyricsScreen(context: CarContext) :
             highlight = highlight,
             font = prefs.getString("lyrics_font_family", "sans-serif") ?: "sans-serif",
             fontSize = prefs.getInt("lyrics_font_size", 16),
+            theme = theme,
         )
+    }
+
+    private fun themeFor(state: LyricsState): MapPaneTheme {
+        if (!prefs.getBoolean(MapPaneTheme.ENABLED, true)) return MapPaneTheme.DEFAULT
+        val artwork = state.albumArt
+        val colors = state.albumColors
+        if (themedArtwork !== artwork || themedColors != colors) {
+            val backdrop = if (themedArtwork === artwork) albumTheme.backdrop
+                else artwork?.let { MapPaneTheme.makeBackdrop(it) }
+            albumTheme = MapPaneTheme.fromAlbum(colors, backdrop)
+            themedArtwork = artwork
+            themedColors = colors
+        }
+        return albumTheme
     }
 
     private fun render() {
@@ -190,23 +215,29 @@ internal class MapLyricsScreen(context: CarContext) :
     }
 
     private fun draw(canvas: Canvas, frame: Frame) {
-        canvas.drawColor(0xff101721.toInt())
+        canvas.drawColor(frame.theme.background)
+        frame.theme.backdrop?.let { backdrop ->
+            val side = maxOf(canvas.width, canvas.height)
+            val left = (canvas.width - side) / 2
+            val top = (canvas.height - side) / 2
+            canvas.drawBitmap(backdrop, null, Rect(left, top, left + side, top + side), backdropPaint)
+        }
         val area = Rect(0, 0, canvas.width, canvas.height)
         val safe = if (stableArea.isEmpty) visibleArea else stableArea
         if (!safe.isEmpty && !area.intersect(safe)) return
         val width = (area.width() * 0.84f).toInt().coerceAtLeast(1)
         val size = minOf(area.height(), width) * 0.085f
         val currentSize = size * (frame.fontSize / 16f).coerceIn(0.75f, 1.4f)
-        val dim = 0xffa8bed1.toInt()
+        val dim = frame.theme.secondary
         val current = SpannableString(frame.current)
         frame.highlight?.let {
-            current.setSpan(ForegroundColorSpan(0xffffd54f.toInt()), it.start, it.end,
+            current.setSpan(ForegroundColorSpan(frame.theme.highlight), it.start, it.end,
                 Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val rows = listOf(
             layout(frame.title, width, size * 0.52f, 1, dim, frame.font),
             layout(frame.previous, width, size * 0.62f, 1, dim, frame.font),
-            layout(current, width, currentSize, 3, Color.WHITE, frame.font, Typeface.BOLD),
+            layout(current, width, currentSize, 3, frame.theme.primary, frame.font, Typeface.BOLD),
             layout(frame.translation, width, size * 0.65f, 2, dim, frame.font),
             layout(frame.next, width, size * 0.62f, 1, dim, frame.font),
         ).filterNotNull()

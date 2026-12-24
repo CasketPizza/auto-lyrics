@@ -31,6 +31,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.autolyrics.auto.CarDisplayMode
+import com.autolyrics.auto.MapPaneTheme
 import com.autolyrics.media.MediaListenerService
 import com.autolyrics.media.MediaTracker
 import com.autolyrics.model.AlbumColors
@@ -176,10 +177,17 @@ class MainActivity : AppCompatActivity() {
 
         updateFontButtonHighlights()
 
+        val albumThemeToggle = findViewById<SwitchCompat>(R.id.switch_aa_map_pane_album_theme)
+        albumThemeToggle.isChecked = prefs.getBoolean(MapPaneTheme.ENABLED, true)
+        albumThemeToggle.setOnCheckedChangeListener { _, enabled ->
+            prefs.edit().putBoolean(MapPaneTheme.ENABLED, enabled).apply()
+        }
         findViewById<SwitchCompat>(R.id.switch_aa_map_pane).apply {
             isChecked = CarDisplayMode.usesMapPane(this@MainActivity)
+            albumThemeToggle.isEnabled = isChecked
             setOnCheckedChangeListener { _, mapPane ->
                 CarDisplayMode.select(this@MainActivity, mapPane)
+                albumThemeToggle.isEnabled = mapPane
             }
         }
 
